@@ -4,7 +4,8 @@ const API_BASE = '/api/admin';
 // --- Auth Logic ---
 const originalFetch = window.fetch;
 window.fetch = async (url, options = {}) => {
-    if (typeof url === 'string' && url.startsWith(API_BASE) && !url.includes('/login')) {
+    const protectedRequest = typeof url === 'string' && url.startsWith(API_BASE) && !url.includes('/login');
+    if (protectedRequest) {
         options.headers = {
             ...options.headers,
             'X-Admin-Token': localStorage.getItem('adminToken') || ''
@@ -12,8 +13,8 @@ window.fetch = async (url, options = {}) => {
     }
 
     const res = await originalFetch(url, options);
-    if (res.status === 401 && url.startsWith(API_BASE) && !url.includes('/login')) {
-        showLogin();
+    if (res.status === 401 && protectedRequest && options.headers['X-Admin-Token'] === localStorage.getItem('adminToken')) {
+        endAdminSession();
     }
     return res;
 };
@@ -47,7 +48,9 @@ function clearLoginError() {
 function showLogin() {
     const overlay = document.getElementById('login-overlay');
     const input = document.getElementById('login-password');
+    if (overlay && !overlay.classList.contains('hidden')) return;
     if (overlay) overlay.classList.remove('hidden');
+    document.querySelectorAll('body > :is(aside, .console-shell, .skip-link, #relations-overlay)').forEach(el => { el.inert = true; });
     document.body.classList.add('overflow-hidden');
     clearLoginError();
     if (input) {
@@ -61,9 +64,15 @@ function hideLogin() {
     const overlay = document.getElementById('login-overlay');
     const input = document.getElementById('login-password');
     if (overlay) overlay.classList.add('hidden');
+    document.querySelectorAll('body > :is(aside, .console-shell, .skip-link, #relations-overlay)').forEach(el => { el.inert = false; });
     document.body.classList.remove('overflow-hidden');
     clearLoginError();
     if (input) input.value = '';
+}
+
+function endAdminSession() {
+    localStorage.removeItem('adminToken');
+    location.reload();
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -153,10 +162,10 @@ document.addEventListener('DOMContentLoaded', () => {
                     localStorage.setItem('adminToken', data.token);
                     hideLogin();
                     showToast('登录成功');
-                    if (typeof loadStatus === 'function') loadStatus();
+                    showTab('dashboard');
+                    document.getElementById('content-area').focus();
                 } else {
-                    setLoginError('密码错误，请重试');
-                    showToast('密码错误', 'error');
+                    setLoginError(res.status === 429 ? '尝试次数过多，请稍后再试' : res.status === 401 ? '密码错误，请重试' : '登录失败，请稍后重试');
                     if (passwordInput) {
                         passwordInput.value = '';
                         passwordInput.focus();
@@ -164,7 +173,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             } catch (err) {
                 setLoginError('登录请求失败，请检查网络或服务状态');
-                showToast('登录请求失败', 'error');
             } finally {
                 if (btn) {
                     btn.disabled = false;
@@ -175,9 +183,14 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    document.querySelectorAll('.nav-item[data-tab]').forEach((el) => {
-        el.addEventListener('click', () => showTab(el.getAttribute('data-tab')));
+    document.querySelectorAll('[data-tab], [data-open-view]').forEach(el => {
+        el.addEventListener('click', () => {
+            showTab(el.dataset.tab || el.dataset.openView);
+            document.getElementById('content-area').focus({ preventScroll: true });
+        });
     });
+    document.getElementById('logout-button').addEventListener('click', endAdminSession);
+    initSheetScrollbar();
 
     const sidebar = document.getElementById('sidebar');
     const backdrop = document.getElementById('sidebar-backdrop');
@@ -193,6 +206,7 @@ document.addEventListener('DOMContentLoaded', () => {
         sidebar.classList.remove('-translate-x-full');
         backdrop.classList.remove('hidden');
         toggle.setAttribute('aria-expanded', 'true');
+        sidebar.querySelector('.nav-item.active')?.focus();
     };
 
     if (toggle) {
@@ -202,9 +216,12 @@ document.addEventListener('DOMContentLoaded', () => {
             sidebar.classList.contains('-translate-x-full') ? openSidebar() : closeSidebar();
         });
     }
-    if (backdrop) backdrop.addEventListener('click', closeSidebar);
+    if (backdrop) backdrop.addEventListener('click', () => { closeSidebar(); toggle?.focus(); });
     window.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') closeSidebar();
+        if (e.key === 'Escape' && toggle?.getAttribute('aria-expanded') === 'true') {
+            closeSidebar();
+            toggle.focus();
+        }
     });
     window.addEventListener('resize', () => {
         if (!sidebar || !backdrop || !toggle) return;
@@ -218,7 +235,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // --- Theme Init ---
-    const currentTheme = localStorage.getItem('admin-theme') || 'dark';
+    const currentTheme = document.documentElement.dataset.theme;
     document.documentElement.setAttribute('data-theme', currentTheme);
     updateThemeUI(currentTheme);
 
@@ -235,8 +252,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     loadServerMeta().catch(() => { });
 
-    // Init Views
     showTab('dashboard');
+    if (!localStorage.getItem('adminToken')) showLogin();
 });
 
 async function loadServerMeta() {
@@ -289,10 +306,23 @@ async function loadServerMeta() {
         toggle.classList.add('hidden');
     }
 
-    const show = () => panel.classList.remove('hidden');
-    const hide = () => panel.classList.add('hidden');
+    const show = () => {
+        panel.classList.remove('hidden');
+        toggle.setAttribute('aria-expanded', 'true');
+        closeBtn.focus();
+    };
+    const hide = () => {
+        panel.classList.add('hidden');
+        toggle.setAttribute('aria-expanded', 'false');
+    };
+    panel.addEventListener('keydown', event => {
+        if (event.key === 'Escape') {
+            hide();
+            toggle.focus();
+        }
+    });
     toggle.onclick = (e) => { e.preventDefault(); e.stopPropagation(); panel.classList.contains('hidden') ? show() : hide(); };
-    closeBtn.onclick = (e) => { e.preventDefault(); hide(); };
+    closeBtn.onclick = () => { hide(); toggle.focus(); };
 
     document.addEventListener('click', (e) => {
         const target = e.target;
@@ -312,6 +342,9 @@ function escapeHtml(input) {
 function updateThemeUI(theme) {
     const icon = document.getElementById('theme-toggle-icon');
     if (!icon) return;
+    const next = theme === 'light' ? '切换到深色主题' : '切换到浅色主题';
+    icon.parentElement.setAttribute('aria-label', next);
+    icon.parentElement.title = next;
     if (theme === 'light') {
         icon.className = 'fa-solid fa-sun text-sm';
     } else {
@@ -332,33 +365,26 @@ function showTab(tabId) {
         navItem.setAttribute('aria-current', 'page');
     }
 
-    // Update Title & Breadcrumb
-    const titles = {
-        'dashboard': '仪表盘',
-        'settings': '系统设置',
-        'users': '用户管理',
-        'feeds': '订阅源管理',
-        'images': '图片缓存',
-        'logs': '系统日志',
-        'maintenance': '维护工具'
+    const pages = {
+        dashboard: ['工作台', '运行概览', '查看订阅抓取、存储用量和服务状态。'],
+        feeds: ['内容', '订阅源', '检索和管理 RSS 订阅源及抓取配置。'],
+        images: ['内容', '图片缓存', '查看服务端缓存的图片和文件大小。'],
+        users: ['系统', '用户管理', '管理账户和关联的订阅源。'],
+        settings: ['系统', '系统设置', '配置抓取、同步、数据保留和 AI 服务。'],
+        logs: ['系统', '系统日志', '查看、筛选和下载服务端日志。']
     };
-    const breadcrumbs = {
-        'dashboard': 'Overview',
-        'settings': 'System / Configuration',
-        'users': 'System / Users',
-        'feeds': 'Content / Feeds',
-        'images': 'Content / Media',
-        'logs': 'System / Logs',
-        'maintenance': 'System / Maintenance'
-    }
-    document.getElementById('page-title').textContent = titles[tabId] || 'Console';
-    document.getElementById('page-breadcrumb').textContent = breadcrumbs[tabId] || 'Overview';
+    const [group, title, description] = pages[tabId];
+    document.getElementById('page-title').textContent = title;
+    document.getElementById('page-breadcrumb').textContent = group;
+    document.getElementById('page-description').textContent = description;
+    document.getElementById('content-area').scrollTop = 0;
 
     // Content switching
     document.querySelectorAll('#content-area > div').forEach(el => el.classList.add('hidden'));
     const view = document.getElementById('view-' + tabId);
     if (view) {
         view.classList.remove('hidden');
+        if (tabId === 'dashboard') loadStatus();
         // Lazy load data
         if (tabId === 'settings' && typeof loadSettings === 'function') {
             loadSettings();
@@ -382,6 +408,43 @@ function showTab(tabId) {
     }
 }
 
+function initSheetScrollbar() {
+    const content = document.getElementById('content-area');
+    const track = document.getElementById('sheet-scrollbar');
+    const thumb = track.firstElementChild;
+    let drag;
+
+    function sync() {
+        const scrollRange = content.scrollHeight - content.clientHeight;
+        track.hidden = scrollRange <= 0;
+        if (track.hidden) return;
+        const height = Math.min(track.clientHeight, Math.max(24, track.clientHeight * content.clientHeight / content.scrollHeight));
+        thumb.style.height = `${height}px`;
+        thumb.style.top = `${(track.clientHeight - height) * content.scrollTop / scrollRange}px`;
+    }
+
+    content.addEventListener('scroll', sync, { passive: true });
+    const sizes = new ResizeObserver(sync);
+    sizes.observe(content);
+    content.querySelectorAll(':scope > *').forEach(el => sizes.observe(el));
+
+    thumb.addEventListener('pointerdown', event => {
+        if (event.button !== 0) return;
+        const travel = track.clientHeight - thumb.offsetHeight;
+        if (travel <= 0) return;
+        drag = { y: event.clientY, top: content.scrollTop, ratio: (content.scrollHeight - content.clientHeight) / travel };
+        thumb.setPointerCapture(event.pointerId);
+        event.preventDefault();
+    });
+    thumb.addEventListener('pointermove', event => {
+        if (drag && thumb.hasPointerCapture(event.pointerId)) {
+            content.scrollTop = drag.top + (event.clientY - drag.y) * drag.ratio;
+        }
+    });
+    thumb.addEventListener('lostpointercapture', () => { drag = undefined; });
+}
+
+let toastTimeout;
 function showToast(msg, type = 'success') {
     const el = document.getElementById('toast');
     const msgEl = document.getElementById('toast-msg');
@@ -401,7 +464,8 @@ function showToast(msg, type = 'success') {
     }
 
     el.classList.remove('translate-y-32', 'opacity-0');
-    setTimeout(() => el.classList.add('translate-y-32', 'opacity-0'), 3000);
+    clearTimeout(toastTimeout);
+    toastTimeout = setTimeout(() => el.classList.add('translate-y-32', 'opacity-0'), 3000);
 }
 
 function isLikelyValidCronExpression(expr) {
@@ -422,7 +486,7 @@ function formatBytes(bytes) {
 }
 
 function formatUptime(seconds) {
-    if (!seconds) return '-';
+    if (!Number.isFinite(seconds)) return '—';
     const d = Math.floor(seconds / (3600 * 24));
     const h = Math.floor(seconds % (3600 * 24) / 3600);
     const m = Math.floor(seconds % 3600 / 60);

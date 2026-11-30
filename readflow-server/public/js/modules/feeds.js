@@ -117,7 +117,7 @@ function _renderFeeds() {
     <tr class="hover:bg-white/5 transition group border-b border-white/5 last:border-0">
         <td class="px-4 py-4 align-middle">
             <input type="checkbox" class="h-4 w-4 rounded border-slate-700 bg-slate-800 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
-                ${checked} onchange="toggleFeedSelect('${id}', this.checked)">
+                aria-label="选择订阅源" ${checked} onchange="toggleFeedSelect('${id}', this.checked)">
         </td>
         <td data-label="源名称" class="px-4 py-4 align-middle">
             <div class="flex items-center gap-3">
@@ -126,10 +126,10 @@ function _renderFeeds() {
                 </div>
                 <div class="min-w-0 flex-1">
                     <div class="flex items-center gap-2">
-                        <div class="font-bold text-white truncate min-w-0 flex-1 cursor-pointer hover:text-indigo-400"
+                        <button type="button" class="feed-name text-white truncate min-w-0 flex-1 hover:text-indigo-400"
                              onclick="openFeedDrawer('${id}')">
                              ${escapeHtml(f.name || 'Unnamed')}
-                        </div>
+                        </button>
                         <button onclick="setCategoryFilter(decodeURIComponent('${categoryEncoded}'))"
                             class="text-[9px] text-slate-400 font-bold bg-slate-950 px-1.5 py-0.5 rounded border border-white/5 hover:bg-white/5 transition whitespace-nowrap shrink-0">
                             ${escapeHtml(category)}
@@ -154,7 +154,7 @@ function _renderFeeds() {
         </td>
         <td data-label="状态" class="px-4 py-4 text-center align-middle whitespace-nowrap">
             <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold ${statusBg} ${statusColor} border border-white/5 min-w-[56px] justify-center" title="最后检查: ${lastCheck}">
-                <span class="w-1.5 h-1.5 rounded-full bg-current mr-1.5 flex-shrink-0 animate-pulse"></span>
+                <span class="w-1.5 h-1.5 rounded-full bg-current mr-1.5 flex-shrink-0"></span>
                 ${statusText}
             </span>
             ${f.lastRefreshError ? `<i class="fa-solid fa-circle-info text-red-400 ml-1 cursor-help text-xs" title="${escapeHtml(f.lastRefreshError)}"></i>` : ''}

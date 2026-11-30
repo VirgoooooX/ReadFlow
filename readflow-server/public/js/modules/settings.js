@@ -389,15 +389,8 @@ function attachLlmUsageEvents() {
 }
 
 window.switchSettingsTab = function (secName) {
-    // Toggle active classes on tab buttons
-    const buttons = document.querySelectorAll('.settings-tab-btn');
-    buttons.forEach(btn => {
-        const clickAttr = btn.getAttribute('onclick') || '';
-        if (clickAttr.includes(`'${secName}'`) || clickAttr.includes(`"${secName}"`)) {
-            btn.className = 'settings-tab-btn flex-1 py-3 text-xs font-bold text-center border-b-2 border-indigo-500 text-indigo-400';
-        } else {
-            btn.className = 'settings-tab-btn flex-1 py-3 text-xs font-bold text-center border-b-2 border-transparent text-slate-400 hover:text-slate-300';
-        }
+    document.querySelectorAll('.settings-tab-btn').forEach(btn => {
+        btn.setAttribute('aria-pressed', String(btn.dataset.section === secName));
     });
 
     // Toggle hidden classes on form sections

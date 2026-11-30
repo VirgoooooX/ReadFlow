@@ -17,13 +17,7 @@ async function loadLogs() {
 function filterLogs(level) {
     _currentLogFilter = level;
     document.querySelectorAll('.log-filter-btn').forEach(btn => {
-        if (btn.dataset.level === level) {
-            btn.classList.replace('text-slate-500', 'text-slate-700');
-            btn.classList.add('bg-white', 'shadow-sm');
-        } else {
-            btn.classList.replace('text-slate-700', 'text-slate-500');
-            btn.classList.remove('bg-white', 'shadow-sm');
-        }
+        btn.setAttribute('aria-pressed', String(btn.dataset.level === level));
     });
     renderLogs();
 }

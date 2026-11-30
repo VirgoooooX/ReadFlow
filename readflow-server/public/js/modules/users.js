@@ -34,7 +34,7 @@ async function loadUsers() {
             <!-- Header -->
             <div class="flex items-start justify-between">
                 <div class="flex items-center space-x-3">
-                    <div class="h-10 w-10 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white text-base font-bold shadow-md shadow-indigo-500/10">
+                    <div class="h-10 w-10 rounded-full bg-slate-100 flex items-center justify-center text-white text-base font-bold shadow-md shadow-indigo-500/10">
                         ${u.username ? u.username.charAt(0).toUpperCase() : 'U'}
                     </div>
                     <div>
